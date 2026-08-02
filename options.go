@@ -15,7 +15,12 @@ func (b *Baranka) applyOptions(opts []option) {
 }
 
 // WithBlocksLength sets the expected number of blocks for the Baranka instance.
+// It panics if length is negative.
 func WithBlocksLength(length int) option {
+	if length < 0 {
+		panic("baranka: blocks length must be non-negative")
+	}
+
 	return func(b *Baranka) {
 		b.expectedBlocks = length
 	}

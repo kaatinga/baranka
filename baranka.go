@@ -2,6 +2,7 @@ package baranka
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -46,10 +47,13 @@ func (b *Baranka) Add(newArgs ...any) {
 	b.blocks = append(b.blocks, fmt.Sprintf(b.template, strings.Join(b.getPlaceholders(newArgs), ",")))
 }
 
-// Reset clears the collected arguments and blocks, keeping allocated capacity
-// so the instance can be reused without re-allocating.
+// Reset clears the collected arguments and blocks, releasing their references
+// while keeping allocated capacity so the instance can be reused without
+// re-allocating.
 func (b *Baranka) Reset() {
 	b.count = 1
+	clear(b.args)
+	clear(b.blocks)
 	b.args = b.args[:0]
 	b.blocks = b.blocks[:0]
 }
@@ -126,9 +130,9 @@ func toAny[T any](slice []T) []any {
 	return result
 }
 
-// Args returns the collected arguments in order.
+// Args returns an independent snapshot of the collected arguments in order.
 func (b *Baranka) Args() []any {
-	return b.args
+	return slices.Clone(b.args)
 }
 
 // Values returns the SQL value blocks as a string, e.g. ($1,$2),\n($3,$4).

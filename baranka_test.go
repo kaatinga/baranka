@@ -58,8 +58,9 @@ func TestBaranka_Add_QuestionMarkPlaceholders(t *testing.T) {
 
 func TestBaranka_Empty(t *testing.T) {
 	b := New()
-	if len(b.Args()) != 0 {
-		t.Errorf("expected no args, got %d", len(b.Args()))
+	args := b.Args()
+	if args != nil {
+		t.Errorf("expected nil args, got %v", args)
 	}
 	if b.Values() != "" {
 		t.Errorf("expected empty values, got %q", b.Values())
@@ -124,6 +125,9 @@ func TestBaranka_Reset(t *testing.T) {
 	if len(b.Args()) != 0 {
 		t.Errorf("expected no args after reset, got %d", len(b.Args()))
 	}
+	if b.Args() == nil {
+		t.Error("expected reset to preserve a non-nil argument slice")
+	}
 	if b.Values() != "" {
 		t.Errorf("expected empty values after reset, got %q", b.Values())
 	}
@@ -132,6 +136,87 @@ func TestBaranka_Reset(t *testing.T) {
 	if values := b.Values(); values != "($1,$2)" {
 		t.Errorf("expected placeholders to restart at $1, got %q", values)
 	}
+}
+
+func TestBaranka_Args_ReturnsIndependentSnapshot(t *testing.T) {
+	b := New()
+	b.Add(1, "foo")
+
+	args := b.Args()
+	args[0] = 2
+	args[1] = "bar"
+
+	currentArgs := b.Args()
+	if currentArgs[0] != 1 || currentArgs[1] != "foo" {
+		t.Fatalf("mutating snapshot changed collected arguments: %v", currentArgs)
+	}
+}
+
+func TestBaranka_Args_SnapshotSurvivesResetAndReuse(t *testing.T) {
+	b := New()
+	b.Add(1, "foo")
+	args := b.Args()
+
+	b.Reset()
+	b.Add(2, "bar")
+
+	if args[0] != 1 || args[1] != "foo" {
+		t.Fatalf("expected snapshot [1 foo], got %v", args)
+	}
+}
+
+func TestBaranka_Reset_ClearsReferencesAndPreservesCapacity(t *testing.T) {
+	b := New(WithBlocksLength(2))
+	b.Add(&struct{}{}, "foo")
+	b.Add(&struct{}{}, "bar")
+
+	argsCapacity := cap(b.args)
+	blocksCapacity := cap(b.blocks)
+	argsBacking := b.args[:cap(b.args)]
+	blocksBacking := b.blocks[:cap(b.blocks)]
+
+	b.Reset()
+
+	if cap(b.args) != argsCapacity {
+		t.Errorf("expected args capacity %d, got %d", argsCapacity, cap(b.args))
+	}
+	if cap(b.blocks) != blocksCapacity {
+		t.Errorf("expected blocks capacity %d, got %d", blocksCapacity, cap(b.blocks))
+	}
+	for i, arg := range argsBacking {
+		if arg != nil {
+			t.Errorf("expected cleared argument at index %d, got %v", i, arg)
+		}
+	}
+	for i, block := range blocksBacking {
+		if block != "" {
+			t.Errorf("expected cleared block at index %d, got %q", i, block)
+		}
+	}
+}
+
+func TestWithBlocksLength(t *testing.T) {
+	for _, length := range []int{0, 2} {
+		t.Run(fmt.Sprintf("length_%d", length), func(t *testing.T) {
+			b := New(WithBlocksLength(length))
+			b.Add(1)
+
+			if values := b.Values(); values != "($1)" {
+				t.Errorf("expected ($1), got %q", values)
+			}
+		})
+	}
+}
+
+func TestWithBlocksLength_NegativePanics(t *testing.T) {
+	defer func() {
+		recovered := recover()
+		if recovered != "baranka: blocks length must be non-negative" {
+			t.Fatalf("unexpected panic: %v", recovered)
+		}
+	}()
+
+	WithBlocksLength(-1)
 }
 
 func TestBaranka_Add_NestedExpression(t *testing.T) {

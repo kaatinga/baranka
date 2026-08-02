@@ -88,7 +88,15 @@ Adds a new block of values and collects arguments. Supports `Expression` for SQL
 
 ### `(*Baranka) Args() []any`
 
-Returns the collected arguments in order.
+Returns an independent snapshot of the collected arguments in order. The
+returned slice remains unchanged if the Baranka instance is reset, reused, or
+modified later.
+
+### `(*Baranka) Reset()`
+
+Clears the collected arguments and value blocks, releases references to their
+contents, and restarts dollar placeholders at `$1`. Allocated slice capacity is
+kept so the instance can be reused efficiently.
 
 ### `(*Baranka) Values() string`
 
@@ -105,7 +113,8 @@ Returns the SQL value blocks as a string, e.g. `($1,$2),\n($3,$4)` or `(?,?)`.
   - `PlaceholderFormatQuestionMark` (for MySQL/SQLite: `?`)
 
 - `WithBlocksLength(length int)`  
-  Pre-allocates the argument slice for performance.
+  Pre-allocates the argument and value-block slices for performance. The length
+  must be non-negative; a negative length causes an immediate panic.
 
 ## Example: Bulk Insert
 
