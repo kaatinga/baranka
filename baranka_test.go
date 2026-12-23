@@ -1,6 +1,7 @@
 package baranka
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -418,5 +419,64 @@ func TestNewExpression_CopiesArgs(t *testing.T) {
 
 	if args := b.Args(); !slices.Equal(args, []any{1, 2}) {
 		t.Errorf("mutating the source slice changed collected arguments: %v", args)
+	}
+}
+
+func TestBaranka_Err_RowWidth(t *testing.T) {
+	b := New()
+	if err := b.Err(); err != nil {
+		t.Fatalf("unexpected error for an empty instance: %v", err)
+	}
+
+	b.Add(1, NewExpression("POINT(%s %s)", 1.5, 2.5))
+	b.Add(2, 3)
+	if err := b.Err(); err != nil {
+		t.Fatalf("an expression must count as one value, got %v", err)
+	}
+
+	b.Add(4)
+	b.Add(5, 6, 7)
+	err := b.Err()
+	if !errors.Is(err, ErrRowWidth) || errors.Is(err, ErrTooManyParameters) {
+		t.Fatalf("expected only ErrRowWidth, got %v", err)
+	}
+	if !strings.Contains(err.Error(), "row 3 has 1, expected 2") {
+		t.Errorf("expected the first mismatch to be reported, got %v", err)
+	}
+
+	b.Reset()
+	b.Add(1)
+	if err := b.Err(); err != nil {
+		t.Errorf("unexpected error after reset: %v", err)
+	}
+}
+
+func TestBaranka_Err_ParameterLimit(t *testing.T) {
+	fill := func(b *Baranka, n int) {
+		for i := range n {
+			b.Add(i)
+		}
+	}
+
+	b := New()
+	fill(b, 65535)
+	if err := b.Err(); err != nil {
+		t.Fatalf("unexpected error at the limit: %v", err)
+	}
+
+	b.Add(1)
+	if err := b.Err(); !errors.Is(err, ErrTooManyParameters) {
+		t.Fatalf("expected ErrTooManyParameters, got %v", err)
+	}
+
+	b.Add(1, 2)
+	if err := b.Err(); !errors.Is(err, ErrTooManyParameters) || !errors.Is(err, ErrRowWidth) {
+		t.Errorf("expected both errors, got %v", err)
+	}
+
+	question := New(WithPlaceholderFormat(PlaceholderFormatQuestionMark))
+	fill(question, 65536)
+	if err := question.Err(); err != nil {
+		t.Errorf("the limit must not apply to question marks, got %v", err)
 	}
 }

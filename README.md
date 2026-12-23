@@ -7,6 +7,7 @@ A simple and flexible helper for preparing SQL queries with positional parameter
 - Generates SQL value blocks with correct placeholders (`$1`, `$2`, ... or `?`)
 - Supports custom value templates (e.g., `(%s)`)
 - Collects arguments for use with database drivers
+- Detects rows of different widths and too many PostgreSQL parameters
 - Supports SQL expressions with placeholders and arguments
 - Easily extensible with options
 
@@ -89,6 +90,21 @@ options.
 
 Adds a new block of values and collects arguments. Supports `Expression` for SQL fragments.
 
+A call without arguments is ignored.
+
+### `(*Baranka) Err() error`
+
+Validates the collected rows. `Add`, `Values` and `Args` never fail, so call
+`Err` after adding all the rows and before running the query. The returned error
+can be matched with `errors.Is`:
+
+- `ErrRowWidth` — the rows have different numbers of values. An `Expression`
+  counts as one value, however many arguments it carries.
+- `ErrTooManyParameters` — there are more than 65535 arguments, the PostgreSQL
+  limit for one statement. This is checked only for
+  `PlaceholderFormatDollar`; other databases have their own limits. Split the
+  rows into several statements to stay under it.
+
 ### `(*Baranka) Args() []any`
 
 Returns an independent snapshot of the collected arguments in order. The
@@ -98,7 +114,7 @@ modified later.
 ### `(*Baranka) Reset()`
 
 Clears the collected arguments and value blocks, releases references to their
-contents, and restarts dollar placeholders at `$1`. Allocated slice capacity is
+contents, clears the error reported by `Err`, and restarts dollar placeholders at `$1`. Allocated slice capacity is
 kept so the instance can be reused efficiently.
 
 ### `(*Baranka) Values() string`
@@ -129,6 +145,9 @@ b := baranka.New(
 
 for _, row := range rows {
     b.Add(row.ID, row.Name)
+}
+if err := b.Err(); err != nil {
+    return err
 }
 
 query := "INSERT INTO users (id, name) VALUES " + b.Values()

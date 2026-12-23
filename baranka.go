@@ -1,6 +1,7 @@
 package baranka
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -8,6 +9,18 @@ import (
 )
 
 const defaultTemplate = "(%s)"
+
+// maxDollarParameters is the PostgreSQL limit on parameters in one statement:
+// the wire protocol sends their number as a 16-bit integer.
+const maxDollarParameters = 65535
+
+var (
+	// ErrRowWidth is reported by Err when rows have different numbers of values.
+	ErrRowWidth = errors.New("baranka: rows have different numbers of values")
+	// ErrTooManyParameters is reported by Err when the collected arguments
+	// exceed the PostgreSQL limit of 65535 parameters per statement.
+	ErrTooManyParameters = errors.New("baranka: too many parameters")
+)
 
 // Baranka builds a SQL VALUES block and collects the matching arguments.
 // The zero value is ready to use and is equivalent to New() without options.
@@ -18,6 +31,8 @@ type Baranka struct {
 	placeholderFormat PlaceholderFormat
 	template          string // empty means defaultTemplate
 	blocks            []string
+	rowWidth          int   // number of values in the first row
+	rowErr            error // first row width mismatch
 }
 
 // New creates a new Baranka.
@@ -29,9 +44,17 @@ func New(opts ...option) *Baranka {
 }
 
 // Add appends a new block of arguments and generates corresponding placeholders.
+// A call without arguments is ignored. Add does not fail on invalid input;
+// call Err once all the rows are added to validate them.
 func (b *Baranka) Add(newArgs ...any) {
 	if len(newArgs) == 0 {
 		return
+	}
+
+	if b.rowWidth == 0 {
+		b.rowWidth = len(newArgs)
+	} else if b.rowErr == nil && len(newArgs) != b.rowWidth {
+		b.rowErr = fmt.Errorf("%w: row %d has %d, expected %d", ErrRowWidth, len(b.blocks)+1, len(newArgs), b.rowWidth)
 	}
 
 	extractedArgs := extractArgs(newArgs)
@@ -52,11 +75,27 @@ func (b *Baranka) Add(newArgs ...any) {
 	b.blocks = append(b.blocks, fmt.Sprintf(template, strings.Join(b.getPlaceholders(newArgs), ",")))
 }
 
-// Reset clears the collected arguments and blocks, releasing their references
+// Err reports whether the collected rows can form a valid statement. It returns
+// an error matching ErrRowWidth if the rows have different numbers of values
+// (an Expression counts as one value), and one matching ErrTooManyParameters if
+// dollar placeholders are used and there are more than 65535 arguments. If both
+// apply, the error matches both. Reset clears the error.
+func (b *Baranka) Err() error {
+	var limitErr error
+	if b.placeholderFormat == PlaceholderFormatDollar && len(b.args) > maxDollarParameters {
+		limitErr = fmt.Errorf("%w: %d, the limit is %d", ErrTooManyParameters, len(b.args), maxDollarParameters)
+	}
+
+	return errors.Join(b.rowErr, limitErr)
+}
+
+// Reset clears the collected arguments, blocks and error, releasing references
 // while keeping allocated capacity so the instance can be reused without
 // re-allocating.
 func (b *Baranka) Reset() {
 	b.count = 0
+	b.rowWidth = 0
+	b.rowErr = nil
 	clear(b.args)
 	clear(b.blocks)
 	b.args = b.args[:0]
@@ -139,6 +178,7 @@ func (b *Baranka) Args() []any {
 }
 
 // Values returns the SQL value blocks as a string, e.g. ($1,$2),\n($3,$4).
+// It does not validate the rows; see Err.
 func (b *Baranka) Values() string {
 	if len(b.blocks) == 0 {
 		return ""
