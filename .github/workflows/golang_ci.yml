@@ -13,6 +13,9 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      # newer releases need a newer Go than the one set up below
+      STATICCHECK_VERSION: v0.7.0
     
     steps:
       - name: Checkout code
@@ -43,14 +46,12 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/go/bin/staticcheck
-          key: ${{ runner.os }}-staticcheck-${{ hashFiles('**/go.sum') }}
-          restore-keys: |
-            ${{ runner.os }}-staticcheck-
+          key: ${{ runner.os }}-staticcheck-${{ env.STATICCHECK_VERSION }}
 
       - name: Install staticcheck
         run: |
           if [ ! -f ~/go/bin/staticcheck ]; then
-            go install honnef.co/go/tools/cmd/staticcheck@latest
+            go install honnef.co/go/tools/cmd/staticcheck@"$STATICCHECK_VERSION"
           fi
 
       - name: Staticcheck
