@@ -406,3 +406,17 @@ func TestBaranka_ZeroValue_ResetBeforeAdd(t *testing.T) {
 		t.Errorf("unexpected values: %q", values)
 	}
 }
+
+func TestNewExpression_CopiesArgs(t *testing.T) {
+	source := []any{1, 2}
+	expression := NewExpression("POINT(%s %s)", source...)
+	source[0] = 999
+
+	b := New()
+	b.Add(expression)
+	source[1] = 999
+
+	if args := b.Args(); !slices.Equal(args, []any{1, 2}) {
+		t.Errorf("mutating the source slice changed collected arguments: %v", args)
+	}
+}

@@ -2,6 +2,7 @@ package baranka
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -17,6 +18,7 @@ type Expression struct {
 // NewExpression creates an Expression. It panics if the number of %s verbs in
 // the template does not match the number of arguments, or if the template
 // contains any other % verb — both would silently produce invalid SQL.
+// The arguments are copied, so the caller may reuse the slice afterwards.
 func NewExpression(template string, args ...any) Expression {
 	placeholders := strings.Count(template, "%s")
 	if placeholders != len(args) {
@@ -28,6 +30,6 @@ func NewExpression(template string, args ...any) Expression {
 
 	return Expression{
 		template: template,
-		args:     args,
+		args:     slices.Clone(args),
 	}
 }

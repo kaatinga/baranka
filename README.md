@@ -60,6 +60,7 @@ You can embed SQL expressions with their own placeholders and arguments using th
 - Create expressions with `NewExpression(template, args...)`.
 - The template uses `%s` for each argument you want to substitute with a placeholder.
 - The number of `%s` in the template **must match** the number of arguments — `NewExpression` panics on a mismatch or if the template contains any other `%` verb.
+- The arguments are copied, so changing the slice passed as `args...` afterwards does not affect the expression.
 - Placeholders (`$1`, `$2`, `?`, etc.) will be substituted for each `%s` in the template, and the corresponding values will be appended to the argument list.
 
 #### Example
