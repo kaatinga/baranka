@@ -80,7 +80,7 @@ args := b.Args()
 
 ## API
 
-### `New(opts ...option) *Baranka`
+### `New(opts ...Option) *Baranka`
 
 Creates a new Baranka helper with optional configuration. The zero value
 (`var b baranka.Baranka`) is also ready to use and behaves like `New()` without
@@ -89,6 +89,7 @@ options.
 ### `(*Baranka) Add(args ...any)`
 
 Adds a new block of values and collects arguments. Supports `Expression` for SQL fragments.
+An `*Expression` is handled the same way, and a nil one becomes a `NULL` value.
 
 A call without arguments is ignored.
 
@@ -123,8 +124,19 @@ Returns the SQL value blocks as a string, e.g. `($1,$2),\n($3,$4)` or `(?,?)`.
 
 ### Options
 
+Every option constructor returns the exported type `Option`, so options can be
+collected conditionally:
+
+```go
+var opts []baranka.Option
+if mysql {
+    opts = append(opts, baranka.WithPlaceholderFormat(baranka.PlaceholderFormatQuestionMark))
+}
+b := baranka.New(opts...)
+```
+
 - `WithIncludeTemplate(template string)`  
-  Sets the template for value blocks (default: `(%s)`). The template must contain exactly one `%s` and no other `%` verbs; invalid templates are ignored.
+  Sets the template for value blocks (default: `(%s)`). The template must contain exactly one `%s` and no other `%` verbs; `WithIncludeTemplate` panics otherwise.
 
 - `WithPlaceholderFormat(format PlaceholderFormat)`  
   Sets the placeholder format:  

@@ -274,12 +274,15 @@ func TestNewExpression_Panics(t *testing.T) {
 }
 
 func TestWithIncludeTemplate_Invalid(t *testing.T) {
-	for _, template := range []string{"()", "(%s, %s)", "(%d)"} {
-		b := New(WithIncludeTemplate(template))
-		b.Add(1)
-		if values := b.Values(); values != "($1)" {
-			t.Errorf("template %q: expected default template to be kept, got %q", template, values)
-		}
+	for _, template := range []string{"()", "(%s, %s)", "(%d)", "(%s, %d)", ""} {
+		t.Run(template, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Error("expected panic")
+				}
+			}()
+			WithIncludeTemplate(template)
+		})
 	}
 
 	b := New(WithIncludeTemplate("ROW(%s)"))
@@ -478,5 +481,25 @@ func TestBaranka_Err_ParameterLimit(t *testing.T) {
 	fill(question, 65536)
 	if err := question.Err(); err != nil {
 		t.Errorf("the limit must not apply to question marks, got %v", err)
+	}
+}
+
+func TestBaranka_Add_ExpressionPointer(t *testing.T) {
+	inner := NewExpression("ST_Point(%s, %s)", 1.5, 2.5)
+	outer := NewExpression("ST_SetSRID(%s, %s)", &inner, 4326)
+	inner = NewExpression("changed(%s)", 0) // must not affect outer
+
+	row := []any{7, &outer, (*Expression)(nil)}
+	b := New()
+	b.Add(row...)
+
+	if values := b.Values(); values != "($1,ST_SetSRID(ST_Point($2, $3), $4),$5)" {
+		t.Errorf("unexpected values: %q", values)
+	}
+	if args := b.Args(); !slices.Equal(args, []any{7, 1.5, 2.5, 4326, nil}) {
+		t.Errorf("unexpected args: %v", args)
+	}
+	if row[1] != &outer {
+		t.Error("Add modified the caller's slice")
 	}
 }

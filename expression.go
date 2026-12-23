@@ -30,6 +30,6 @@ func NewExpression(template string, args ...any) Expression {
 
 	return Expression{
 		template: template,
-		args:     slices.Clone(args),
+		args:     derefExpressions(slices.Clone(args)),
 	}
 }

@@ -36,7 +36,7 @@ type Baranka struct {
 }
 
 // New creates a new Baranka.
-func New(opts ...option) *Baranka {
+func New(opts ...Option) *Baranka {
 	var b Baranka
 	b.applyOptions(opts)
 
@@ -44,12 +44,15 @@ func New(opts ...option) *Baranka {
 }
 
 // Add appends a new block of arguments and generates corresponding placeholders.
+// An *Expression is handled like an Expression; a nil one becomes a NULL value.
 // A call without arguments is ignored. Add does not fail on invalid input;
 // call Err once all the rows are added to validate them.
 func (b *Baranka) Add(newArgs ...any) {
 	if len(newArgs) == 0 {
 		return
 	}
+
+	newArgs = derefExpressions(newArgs)
 
 	if b.rowWidth == 0 {
 		b.rowWidth = len(newArgs)
@@ -100,6 +103,29 @@ func (b *Baranka) Reset() {
 	clear(b.blocks)
 	b.args = b.args[:0]
 	b.blocks = b.blocks[:0]
+}
+
+// derefExpressions replaces every *Expression with the Expression it points to,
+// or with nil if the pointer is nil. The input slice is never modified.
+func derefExpressions(args []any) []any {
+	result := args
+	copied := false
+	for i, arg := range args {
+		expression, ok := arg.(*Expression)
+		if !ok {
+			continue
+		}
+		if !copied {
+			result = slices.Clone(args)
+			copied = true
+		}
+		if expression == nil {
+			result[i] = nil
+		} else {
+			result[i] = *expression
+		}
+	}
+	return result
 }
 
 func extractArgs(args []any) []any {
