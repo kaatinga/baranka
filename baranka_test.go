@@ -2,6 +2,7 @@ package baranka
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -378,5 +379,30 @@ func BenchmarkValues_StringsBuilder(b *testing.B) {
 
 	for b.Loop() {
 		baranka.Values()
+	}
+}
+
+func TestBaranka_ZeroValue(t *testing.T) {
+	var b Baranka
+	if values := b.Values(); values != "" {
+		t.Errorf("expected empty values, got %q", values)
+	}
+
+	b.Add(1, 2)
+	b.Add(3, 4)
+	if values := b.Values(); values != "($1,$2),\n($3,$4)" {
+		t.Errorf("unexpected values: %q", values)
+	}
+	if args := b.Args(); !slices.Equal(args, []any{1, 2, 3, 4}) {
+		t.Errorf("unexpected args: %v", args)
+	}
+}
+
+func TestBaranka_ZeroValue_ResetBeforeAdd(t *testing.T) {
+	var b Baranka
+	b.Reset()
+	b.Add(1)
+	if values := b.Values(); values != "($1)" {
+		t.Errorf("unexpected values: %q", values)
 	}
 }

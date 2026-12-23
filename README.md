@@ -80,7 +80,9 @@ args := b.Args()
 
 ### `New(opts ...option) *Baranka`
 
-Creates a new Baranka helper with optional configuration.
+Creates a new Baranka helper with optional configuration. The zero value
+(`var b baranka.Baranka`) is also ready to use and behaves like `New()` without
+options.
 
 ### `(*Baranka) Add(args ...any)`
 

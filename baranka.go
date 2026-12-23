@@ -7,22 +7,22 @@ import (
 	"strings"
 )
 
+const defaultTemplate = "(%s)"
+
+// Baranka builds a SQL VALUES block and collects the matching arguments.
+// The zero value is ready to use and is equivalent to New() without options.
 type Baranka struct {
-	count             int
+	count             int // placeholders generated so far
 	expectedBlocks    int
 	args              []any
 	placeholderFormat PlaceholderFormat
-	template          string
+	template          string // empty means defaultTemplate
 	blocks            []string
 }
 
 // New creates a new Baranka.
 func New(opts ...option) *Baranka {
-	b := Baranka{
-		count:    1,
-		template: "(%s)",
-	}
-
+	var b Baranka
 	b.applyOptions(opts)
 
 	return &b
@@ -44,14 +44,19 @@ func (b *Baranka) Add(newArgs ...any) {
 	if b.blocks == nil {
 		b.blocks = make([]string, 0, b.expectedBlocks)
 	}
-	b.blocks = append(b.blocks, fmt.Sprintf(b.template, strings.Join(b.getPlaceholders(newArgs), ",")))
+
+	template := b.template
+	if template == "" {
+		template = defaultTemplate
+	}
+	b.blocks = append(b.blocks, fmt.Sprintf(template, strings.Join(b.getPlaceholders(newArgs), ",")))
 }
 
 // Reset clears the collected arguments and blocks, releasing their references
 // while keeping allocated capacity so the instance can be reused without
 // re-allocating.
 func (b *Baranka) Reset() {
-	b.count = 1
+	b.count = 0
 	clear(b.args)
 	clear(b.blocks)
 	b.args = b.args[:0]
@@ -110,9 +115,7 @@ func (b *Baranka) getPlaceholder(arg any) string {
 		return fmt.Sprintf(typedArg.template, toAny(b.getPlaceholders(typedArg.args))...)
 	}
 
-	defer func() {
-		b.count++
-	}()
+	b.count++
 
 	switch b.placeholderFormat {
 	case PlaceholderFormatQuestionMark:
